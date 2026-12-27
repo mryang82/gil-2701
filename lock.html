@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0d6b8c">
+<link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes">
+<title>길잡이</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;background:#f3f6f8;color:#1c2330}
+@media(prefers-color-scheme:dark){body{background:#12171d;color:#e8edf2}input{background:#1c232b;color:#e8edf2;border-color:#3a4654}}
+form{width:min(88vw,340px);text-align:center}
+h1{font-size:1.2rem;margin:0 0 6px}p{margin:0 0 16px;font-size:.92rem;opacity:.8}
+input{width:100%;font-size:1.1rem;padding:12px;border:1.5px solid #b9c4cf;border-radius:10px;text-align:center}
+button{width:100%;margin-top:10px;font-size:1.05rem;font-weight:700;padding:12px;border:0;border-radius:10px;background:#0d6b8c;color:#fff}
+button:disabled{opacity:.6}
+#msg{min-height:1.4em;margin-top:10px;font-size:.92rem;color:#c0182b;font-weight:700}
+</style></head><body>
+<form id="f" hidden autocomplete="off">
+<h1>길잡이</h1><p>비밀번호를 한 번만 넣으면 이 기기에서는 다시 묻지 않아요.</p>
+<input id="pw" type="password" inputmode="text" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="비밀번호" required>
+<button id="go" type="submit">열기</button><div id="msg" role="alert"></div>
+</form>
+<script id="meta" type="application/json">%%META%%</script>
+<script id="ct" type="application/octet-stream">%%CT%%</script>
+<script>
+(function(){
+  var M=JSON.parse(document.getElementById('meta').textContent), KEY='gil_key_v1';
+  var f=document.getElementById('f'), msg=document.getElementById('msg'), go=document.getElementById('go');
+  function b2u(b){var s=atob(b),u=new Uint8Array(s.length);for(var i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u;}
+  function u2b(u){var s='';for(var i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);return btoa(s);}
+  function get(){try{return localStorage.getItem(KEY)}catch(e){return null}}
+  function put(v){try{localStorage.setItem(KEY,v)}catch(e){}}
+  function del(){try{localStorage.removeItem(KEY)}catch(e){}}
+  function open(raw){
+    return crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']).then(function(k){
+      return crypto.subtle.decrypt({name:'AES-GCM',iv:b2u(M.i)},k,b2u(document.getElementById('ct').textContent));
+    }).then(function(buf){
+      var html=new TextDecoder().decode(buf);
+      document.open();document.write(html);document.close();
+    });
+  }
+  function derive(pw){
+    return crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']).then(function(k){
+      return crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:b2u(M.s),iterations:M.n},k,256);
+    }).then(function(bits){return new Uint8Array(bits)});
+  }
+  function ask(){f.hidden=false;document.getElementById('pw').focus();}
+  if(!(window.crypto&&crypto.subtle)){f.hidden=false;go.disabled=true;msg.textContent='이 브라우저에서는 열 수 없어요(https 주소로 열어 주세요).';return;}
+  function start(){var saved=get();if(saved){open(b2u(saved)).catch(function(){del();ask();});}else{ask();}}
+  // 문서를 다 읽은 뒤에 바꿔 써야 한다(읽는 중에 쓰면 잠금 화면 뒤에 덧붙는다)
+  if(document.readyState==='complete'){start();}else{window.addEventListener('load',start);}
+  f.addEventListener('submit',function(e){
+    e.preventDefault();go.disabled=true;msg.style.color='inherit';msg.textContent='확인 중… 몇 초 걸려요';
+    var raw;
+    setTimeout(function(){
+      derive(document.getElementById('pw').value).then(function(r){raw=r;put(u2b(r));return open(r);}).catch(function(){
+        del();go.disabled=false;msg.style.color='';msg.textContent='비밀번호가 달라요. 다시 넣어 주세요.';
+      });
+    },30);
+  });
+})();
+</script>
+<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){})}</script>
+</body></html>
